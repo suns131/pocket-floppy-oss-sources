@@ -1,0 +1,63 @@
+diff --git a/binding-sandbox/binding-sandbox.cpp b/binding-sandbox/binding-sandbox.cpp
+index 1457416..e86e2b8 100644
+--- a/binding-sandbox/binding-sandbox.cpp
++++ b/binding-sandbox/binding-sandbox.cpp
+@@ -792,6 +792,39 @@ class Win32API
+     end
+   end
+ end
++
++# 口袋软盘: text typed in the app for a name being asked for. The app leaves it in a file in the save folder
++# (the one place both sides can reach); a few times a second, between frames, the file is looked for, and
++# what it holds is put into the name-entry window of the scene on screen, letter by letter, the way the
++# game's own letter table would (Window_NameEdit#add in RPG Maker XP, VX and VX Ace alike). Any other time
++# the text is simply dropped.
++module PocketType
++  PATH = '/Save/.pocket-type.txt'
++  @count = 0
++  def self.poll
++    @count += 1
++    return unless @count % 12 == 0
++    return unless File.exist?(PATH)
++    text = (File.read(PATH) rescue '')
++    (File.delete(PATH) rescue nil)
++    text = (text.force_encoding('UTF-8') rescue text)
++    scene = (defined?(SceneManager) && SceneManager.respond_to?(:scene)) ? SceneManager.scene : $scene
++    return unless scene
++    window = scene.instance_variable_get(:@edit_window)
++    return unless window && window.respond_to?(:add)
++    text.each_char { |c| window.add(c) unless c == "\n" || c == "\r" }
++  rescue Exception
++  end
++end
++if defined?(Graphics)
++  class << Graphics
++    alias_method :pocket_type_update, :update
++    def update(*args)
++      PocketType.poll
++      pocket_type_update(*args)
++    end
++  end
++end
+ )POCKETRB";
+ static VALUE win32api_initialize(int32_t argc, wasm_ptr_t argv, VALUE self) {
+     struct coro : boost::asio::coroutine {
+diff --git a/src/display/font.cpp b/src/display/font.cpp
+index 11be0be..fa2d660 100644
+--- a/src/display/font.cpp
++++ b/src/display/font.cpp
+@@ -784,10 +784,10 @@ SharedFontState::getFont(Exception &exception, std::string family,
+ 	}
+ 	else
+ 	{
+-		/* Use 'other' path as alternative in case
+-		 * we have no 'regular' styled font asset */
+-		const char *path = !req.regular.empty()
+-		                 ? req.regular.c_str() : req.other.c_str();
++		/* The same file fontPresent() found: a family known only by its SFNT name
++		 * (such as "Source Han Sans K Normal", whose FreeType family is "Source Han
++		 * Sans K") has no 'regular' or 'other' path, only an SFNT one. */
++		const char *path = req->c_str();
+ 
+ 		entry = p->ftOpenFile(std::shared_ptr<struct FileSystem::File>(new struct FileSystem::File(*mkxp_retro::fs, path)));
+ 		if (!entry.has_value())
