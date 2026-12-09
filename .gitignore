@@ -1,0 +1,3 @@
+# Files over 100 MB: upload them as GitHub Release assets instead of committing them (see README.md).
+/release-assets/
+.DS_Store
