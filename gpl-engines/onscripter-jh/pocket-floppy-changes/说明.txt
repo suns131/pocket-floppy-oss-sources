@@ -1,0 +1,12 @@
+口袋软盘里的 NScripter 引擎是 ONScripter-jh（GPL 2.0，https://github.com/jh10001/ONScripter-jh，master，2022-08）。
+这个文件夹是口袋软盘对它做的全部改动和附加代码，按 GPL 的要求一并公开：
+
+onscripter-pocket.patch   对 ONScripter-jh 源码的改动（软件渲染、日志转给宿主、两个特效文件改用指针访问引擎对象）
+pocket_prefix.h           编译时加在每个源文件前面：exit() 改为只结束游戏线程，画面呈现和开窗改为宿主钩子
+pocket_ons.cpp / .h       启动、输入、退出、编码判断
+pocket_image.c, SDL_image.h   用 stb_image 代替 SDL_image 的三个函数
+gles_stub.cpp             可选的 GPU 锐化渲染器的空实现（这里用软件渲染）
+ons_host.h / .m           App 里的宿主：把画面放进图层、截图、把触摸换成游戏坐标
+build.sh                  编译脚本（SDL2 2.0.18 头文件、SDL2_ttf 2.24.0、SDL2_mixer 2.8.2）
+
+一起链接的库：SDL2、SDL2_ttf、SDL2_mixer（zlib 授权），FreeType（FTL），stb_image / stb_vorbis / minimp3 / dr_flac（公有领域或 MIT）。
