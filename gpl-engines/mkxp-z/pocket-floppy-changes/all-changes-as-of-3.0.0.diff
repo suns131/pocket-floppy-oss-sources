@@ -1,0 +1,313 @@
+diff --git a/binding-sandbox/binding-sandbox.cpp b/binding-sandbox/binding-sandbox.cpp
+index 720ea7e..e86e2b8 100644
+--- a/binding-sandbox/binding-sandbox.cpp
++++ b/binding-sandbox/binding-sandbox.cpp
+@@ -638,6 +638,194 @@ static VALUE to_utf8_bang(VALUE self) {
+     return sb()->bind<struct coro>()()(self);
+ }
+ 
++
++// 口袋软盘: Win32API stand-ins, evaluated after the native class is defined.
++static const char pocket_win32api_rb[] = R"POCKETRB(
++# 口袋软盘: stand-ins for the Windows calls RPG Maker scripts make through Win32API. Nothing of
++# Windows exists here; each call answers the way a game expects, so a script that reads Game.ini,
++# asks for the window or converts text keeps working instead of stopping the game at start.
++class Win32API
++  POCKET_NAMES = %w[GetPrivateProfileString GetPrivateProfileInt WritePrivateProfileString MessageBox
++    FindWindow FindWindowEx GetModuleFileName GetModuleHandle SetWindowText GetWindowText GetCurrentDirectory
++    GetUserName GetComputerName CreateFile GetVersionEx LoadLibrary GetProcAddress lstrlen lstrcpy
++    PlaySound mciSendString ShellExecute GetFileAttributes]
++  def initialize(dll, func, imports = nil, exports = nil)
++    @dll = dll.to_s
++    name = func.to_s
++    base = name.sub(/[AW]\z/, '')
++    @func = (base != name && POCKET_NAMES.include?(base)) ? base : name
++    @wide = name.end_with?('W')
++    @exports = exports.to_s.downcase
++    yield self if block_given?
++  end
++  def pocket_write(buf, data)
++    return unless buf.is_a?(String) && !buf.frozen?
++    data = data.to_s.b
++    n = [data.bytesize, buf.bytesize].min
++    enc = buf.encoding
++    buf.force_encoding(Encoding::BINARY)
++    buf[0, n] = data[0, n]
++    buf.force_encoding(enc)
++  end
++  def pocket_cstr(v)
++    return '' unless v.is_a?(String)
++    s = v.b
++    i = s.index("\0".b)
++    i ? s[0, i] : s
++  end
++  def pocket_ini(file, section, key)
++    path = pocket_cstr(file).force_encoding('UTF-8').tr('\\', '/').sub(%r{\A\./}, '')
++    text = nil
++    [path, File.basename(path), '/Game/' + path].each do |p|
++      begin
++        text = File.binread(p)
++        break
++      rescue StandardError
++      end
++    end
++    return nil unless text
++    want = pocket_cstr(section).downcase
++    k = pocket_cstr(key).downcase
++    current = nil
++    text.split(/\r?\n/).each do |line|
++      line = line.b.strip
++      if line =~ /\A\[(.*)\]\z/
++        current = $1.downcase
++      elsif current == want && (i = line.index('='.b)) && line[0, i].strip.downcase == k
++        return line[(i + 1)..-1].strip
++      end
++    end
++    nil
++  end
++  def pocket_rect(buf, x, y, w, h)
++    pocket_write(buf, [x, y, w, h].pack('l4'))
++  end
++  def pocket_screen
++    w = (Graphics.width rescue 640)
++    h = (Graphics.height rescue 480)
++    [w, h]
++  end
++  def call(*a)
++    r = pocket_answer(*a)
++    return '' if @exports == 'p' && !r.is_a?(String)
++    r
++  rescue StandardError
++    @exports == 'p' ? '' : 0
++  end
++  alias Call call
++  def pocket_answer(*a)
++    case @func
++    when 'GetPrivateProfileString'
++      value = a[1].nil? ? nil : pocket_ini(a[5], a[0], a[1])
++      value ||= pocket_cstr(a[2])
++      size = a[4].to_i
++      value = value[0, [size - 1, 0].max] if size > 0
++      if @wide
++        w = value.dup.force_encoding('UTF-8').encode('UTF-16LE').b rescue value
++        pocket_write(a[3], w + "\0\0".b)
++        w.bytesize / 2
++      else
++        pocket_write(a[3], value + "\0".b)
++        value.bytesize
++      end
++    when 'GetPrivateProfileInt'
++      v = pocket_ini(a[3], a[0], a[1])
++      v ? v.to_i : a[2].to_i
++    when 'WritePrivateProfileString' then 1
++    when 'GetAsyncKeyState', 'GetKeyState' then 0
++    when 'GetKeyboardState' then pocket_write(a[0], "\0" * 256); 1
++    # The window is 42, the number mkxp-z's own win32_wrap.rb answers for it.
++    when 'FindWindow', 'FindWindowEx', 'GetActiveWindow', 'GetForegroundWindow', 'GetDesktopWindow',
++         'GetFocus', 'GetParent' then 42
++    when 'GetModuleHandle', 'GetCurrentProcess', 'GetDC', 'LoadLibrary' then 1
++    when 'GetSystemMetrics'
++      w, h = pocket_screen
++      { 0 => w, 1 => h, 16 => w, 17 => h, 4 => 0, 7 => 0, 8 => 0, 32 => 0, 33 => 0 }.fetch(a[0].to_i, 0)
++    when 'GetClientRect', 'GetWindowRect'
++      w, h = pocket_screen
++      pocket_rect(a[1], 0, 0, w, h); 1
++    when 'GetCursorPos' then pocket_write(a[0], [0, 0].pack('l2')); 1
++    when 'ScreenToClient', 'ClientToScreen', 'SetCursorPos', 'ClipCursor', 'SetWindowPos', 'MoveWindow',
++         'ShowWindow', 'UpdateWindow', 'SetForegroundWindow', 'SetActiveWindow', 'SetFocus',
++         'SetWindowText', 'ReleaseDC', 'FreeLibrary', 'CloseHandle', 'EnableWindow' then 1
++    when 'MessageBox' then 1
++    when 'GetTickCount', 'timeGetTime' then (Time.now.to_f * 1000).to_i & 0xffffffff
++    when 'QueryPerformanceCounter' then pocket_write(a[0], [(Time.now.to_f * 1_000_000).to_i].pack('q')); 1
++    when 'QueryPerformanceFrequency' then pocket_write(a[0], [1_000_000].pack('q')); 1
++    when 'Sleep' then sleep(a[0].to_i / 1000.0) if a[0].to_i > 0; 0
++    when 'GetModuleFileName'
++      pocket_write(a[1], "Game.exe\0"); 8
++    when 'GetCurrentDirectory'
++      pocket_write(a[1], ".\0"); 1
++    when 'GetWindowText' then pocket_write(a[1], "\0"); 0
++    when 'GetUserName', 'GetComputerName'
++      pocket_write(a[0], "Player\0"); pocket_write(a[1], [7].pack('l')) if a[1].is_a?(String); 1
++    when 'GetUserDefaultLangID', 'GetSystemDefaultLangID', 'GetUserDefaultUILanguage', 'GetSystemDefaultUILanguage',
++         'GetUserDefaultLCID', 'GetSystemDefaultLCID', 'GetThreadLocale' then 0x0411
++    when 'GetACP', 'GetOEMCP' then 932
++    when 'GetVersion' then 0x0A
++    when 'MultiByteToWideChar'
++      src = a[3].to_i == -1 ? pocket_cstr(a[2]) : a[2].to_s.b[0, a[3].to_i]
++      text = src.dup.force_encoding(a[0].to_i == 932 ? 'Shift_JIS' : 'UTF-8')
++      w = (text.encode('UTF-16LE') rescue src.force_encoding('UTF-8').encode('UTF-16LE', invalid: :replace, undef: :replace)).b
++      w << "\0\0".b if a[3].to_i == -1
++      pocket_write(a[4], w) if a[5].to_i > 0
++      w.bytesize / 2
++    when 'WideCharToMultiByte'
++      raw = a[2].to_s.b
++      if a[3].to_i == -1
++        i = 0
++        i += 2 while i + 1 < raw.bytesize && raw[i, 2] != "\0\0".b
++        raw = raw[0, i]
++      else
++        raw = raw[0, a[3].to_i * 2]
++      end
++      out = raw.force_encoding('UTF-16LE').encode(a[0].to_i == 932 ? 'Shift_JIS' : 'UTF-8', invalid: :replace, undef: :replace).b rescue raw
++      out << "\0".b if a[3].to_i == -1
++      pocket_write(a[4], out) if a[5].to_i > 0
++      out.bytesize
++    when 'lstrlen' then pocket_cstr(a[0]).bytesize
++    when 'RtlMoveMemory', 'CopyMemory'
++      pocket_write(a[0], a[1].to_s.b[0, a[2].to_i]) if a[1].is_a?(String); 0
++    when 'GetFileAttributes' then -1
++    else 0
++    end
++  end
++end
++
++# 口袋软盘: text typed in the app for a name being asked for. The app leaves it in a file in the save folder
++# (the one place both sides can reach); a few times a second, between frames, the file is looked for, and
++# what it holds is put into the name-entry window of the scene on screen, letter by letter, the way the
++# game's own letter table would (Window_NameEdit#add in RPG Maker XP, VX and VX Ace alike). Any other time
++# the text is simply dropped.
++module PocketType
++  PATH = '/Save/.pocket-type.txt'
++  @count = 0
++  def self.poll
++    @count += 1
++    return unless @count % 12 == 0
++    return unless File.exist?(PATH)
++    text = (File.read(PATH) rescue '')
++    (File.delete(PATH) rescue nil)
++    text = (text.force_encoding('UTF-8') rescue text)
++    scene = (defined?(SceneManager) && SceneManager.respond_to?(:scene)) ? SceneManager.scene : $scene
++    return unless scene
++    window = scene.instance_variable_get(:@edit_window)
++    return unless window && window.respond_to?(:add)
++    text.each_char { |c| window.add(c) unless c == "\n" || c == "\r" }
++  rescue Exception
++  end
++end
++if defined?(Graphics)
++  class << Graphics
++    alias_method :pocket_type_update, :update
++    def update(*args)
++      PocketType.poll
++      pocket_type_update(*args)
++    end
++  end
++end
++)POCKETRB";
+ static VALUE win32api_initialize(int32_t argc, wasm_ptr_t argv, VALUE self) {
+     struct coro : boost::asio::coroutine {
+         typedef decl_slots<VALUE> slots;
+@@ -807,6 +995,7 @@ void sandbox_binding_init::operator()() {
+         SANDBOX_AWAIT(rb_define_method, win32api_class, "initialize", (VALUE (*)(ANYARGS))win32api_initialize, -1);
+         SANDBOX_AWAIT(rb_define_method, win32api_class, "call", (VALUE (*)(ANYARGS))win32api_call, -1);
+         SANDBOX_AWAIT(rb_define_alias, win32api_class, "Call", "call");
++        SANDBOX_AWAIT(rb_eval_string, pocket_win32api_rb);
+ 
+         if (rgssVer >= 3) {
+             SANDBOX_AWAIT(rb_define_module_function, sb()->rb_mKernel(), "rgss_main", (VALUE (*)(ANYARGS))rgss_main, 0);
+diff --git a/cross-ios-dev.ini b/cross-ios-dev.ini
+new file mode 100644
+index 0000000..80685a9
+--- /dev/null
++++ b/cross-ios-dev.ini
+@@ -0,0 +1,17 @@
++[binaries]
++c = ['xcrun', '--sdk', 'iphoneos', 'clang', '--target=arm64-apple-ios18.0']
++cpp = ['xcrun', '--sdk', 'iphoneos', 'clang++', '--target=arm64-apple-ios18.0']
++objc = ['xcrun', '--sdk', 'iphoneos', 'clang', '--target=arm64-apple-ios18.0']
++objcpp = ['xcrun', '--sdk', 'iphoneos', 'clang++', '--target=arm64-apple-ios18.0']
++ar = 'ar'
++strip = 'strip'
++cmake = 'cmake'
++[host_machine]
++system = 'darwin'
++subsystem = 'ios'
++cpu_family = 'aarch64'
++cpu = 'generic-armv8-a'
++endian = 'little'
++[cmake]
++CMAKE_SYSTEM_NAME = 'Darwin'
++CMAKE_OSX_ARCHITECTURES = 'arm64'
+diff --git a/cross-ios-sim.ini b/cross-ios-sim.ini
+new file mode 100644
+index 0000000..6d7ea2e
+--- /dev/null
++++ b/cross-ios-sim.ini
+@@ -0,0 +1,17 @@
++[binaries]
++c = ['xcrun', '--sdk', 'iphonesimulator', 'clang', '--target=arm64-apple-ios18.0-simulator']
++cpp = ['xcrun', '--sdk', 'iphonesimulator', 'clang++', '--target=arm64-apple-ios18.0-simulator']
++objc = ['xcrun', '--sdk', 'iphonesimulator', 'clang', '--target=arm64-apple-ios18.0-simulator']
++objcpp = ['xcrun', '--sdk', 'iphonesimulator', 'clang++', '--target=arm64-apple-ios18.0-simulator']
++ar = 'ar'
++strip = 'strip'
++cmake = 'cmake'
++[host_machine]
++system = 'darwin'
++subsystem = 'ios'
++cpu_family = 'aarch64'
++cpu = 'generic-armv8-a'
++endian = 'little'
++[cmake]
++CMAKE_SYSTEM_NAME = 'Darwin'
++CMAKE_OSX_ARCHITECTURES = 'arm64'
+diff --git a/src/display/font.cpp b/src/display/font.cpp
+index 11be0be..fa2d660 100644
+--- a/src/display/font.cpp
++++ b/src/display/font.cpp
+@@ -784,10 +784,10 @@ SharedFontState::getFont(Exception &exception, std::string family,
+ 	}
+ 	else
+ 	{
+-		/* Use 'other' path as alternative in case
+-		 * we have no 'regular' styled font asset */
+-		const char *path = !req.regular.empty()
+-		                 ? req.regular.c_str() : req.other.c_str();
++		/* The same file fontPresent() found: a family known only by its SFNT name
++		 * (such as "Source Han Sans K Normal", whose FreeType family is "Source Han
++		 * Sans K") has no 'regular' or 'other' path, only an SFNT one. */
++		const char *path = req->c_str();
+ 
+ 		entry = p->ftOpenFile(std::shared_ptr<struct FileSystem::File>(new struct FileSystem::File(*mkxp_retro::fs, path)));
+ 		if (!entry.has_value())
+diff --git a/src/filesystem/filesystem.cpp b/src/filesystem/filesystem.cpp
+index 98890ba..e1134dd 100644
+--- a/src/filesystem/filesystem.cpp
++++ b/src/filesystem/filesystem.cpp
+@@ -393,13 +393,15 @@ struct CacheEnumData {
+ 
+   ~CacheEnumData() {
+ #ifdef __APPLE__
+-    iconv_close(nfd2nfc);
++    if (nfd2nfc != (iconv_t)-1) iconv_close(nfd2nfc);
+ #endif
+   }
+ 
+   /* Converts in-place */
+   void toNFC(char *inout) {
+ #ifdef __APPLE__
++    /* "utf-8-mac" is Apple's own iconv's; without it (GNU libiconv on iOS) names stay as they are */
++    if (nfd2nfc == (iconv_t)-1) return;
+     size_t srcSize = strlen(inout);
+     size_t bufSize = sizeof(buf);
+     char *bufPtr = buf;
+diff --git a/src/util/encoding.h b/src/util/encoding.h
+index 2cb0cae..a7cbd3b 100644
+--- a/src/util/encoding.h
++++ b/src/util/encoding.h
+@@ -42,6 +42,7 @@ static std::string convertString(const std::string &str, const char *charset) {
+     }
+     
+     iconv_t cd = iconv_open("UTF-8", charset);
++    if (cd == (iconv_t)-1) return std::string(str);   /* an encoding this iconv does not know */
+     
+     size_t inLen = str.size();
+     size_t outLen = inLen * 4;
+@@ -70,6 +71,7 @@ static std::string convertStringToUtf32(const std::string &str) {
+     std::string charset = getCharset(str);
+     
+     iconv_t cd = iconv_open("UCS-4-INTERNAL", charset.c_str());
++    if (cd == (iconv_t)-1) return std::string();
+     
+     size_t inLen = str.size();
+     size_t outLen = inLen * 4;

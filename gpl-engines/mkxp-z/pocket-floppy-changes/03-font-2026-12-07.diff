@@ -1,0 +1,19 @@
+diff --git a/src/display/font.cpp b/src/display/font.cpp
+index 11be0be..fa2d660 100644
+--- a/src/display/font.cpp
++++ b/src/display/font.cpp
+@@ -784,10 +784,10 @@ SharedFontState::getFont(Exception &exception, std::string family,
+ 	}
+ 	else
+ 	{
+-		/* Use 'other' path as alternative in case
+-		 * we have no 'regular' styled font asset */
+-		const char *path = !req.regular.empty()
+-		                 ? req.regular.c_str() : req.other.c_str();
++		/* The same file fontPresent() found: a family known only by its SFNT name
++		 * (such as "Source Han Sans K Normal", whose FreeType family is "Source Han
++		 * Sans K") has no 'regular' or 'other' path, only an SFNT one. */
++		const char *path = req->c_str();
+ 
+ 		entry = p->ftOpenFile(std::shared_ptr<struct FileSystem::File>(new struct FileSystem::File(*mkxp_retro::fs, path)));
+ 		if (!entry.has_value())
