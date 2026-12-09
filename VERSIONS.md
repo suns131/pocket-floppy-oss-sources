@@ -1,6 +1,6 @@
 # 版本表 / VERSIONS
 
-所有文件都从官方或原作者站点原样下载，没有改动。每个文件的 SHA-256 见 `SHA256SUMS`。
+所有第三方源码都从官方或原作者站点原样取得，没有改动；唯一的例外是第 5 节 `gpl-engines/*/pocket-floppy-changes/`，那里是口袋软盘对旧版 GPL 引擎做的改动。每个文件的 SHA-256 见 `SHA256SUMS`。
 
 ## 1. PC 映像：Alpine Linux 3.21（i386）源码包
 
@@ -89,3 +89,62 @@
 - love.js 11.4.1 实际使用的 megasource commit：最可能是 `b1faef45`，未确认（见上）。mpg123 版本 1.25.6 本身已确认。
 - FFmpeg、FriBidi、mpg123、SeaBIOS 的上游不发布 sha 校验值；FFmpeg 和 mpg123 的 GPG 签名文件已一并收录，但本次没有验签（机器上没有 gpg）。
 - FFmpeg 8.0.3 的版本号由开发者提供，本仓库未独立核对。
+- 第 5 节三个 GPL 引擎：开始包含它们的版本按商店提交记录定为 2.0.0；1.0.x 主程序的符号表里没有 ONScripter，但 1.0.x 是否带 RGSSCore / RPG2kCore 没有逐一核对。
+- 第 5 节的上游包是当年构建时下载并留在开发机上的那份，这次没有重新从上游下载比对；ONScripter-jh 的 zip 注释里记着 commit `6b098c77…`，EasyRPG 和各依赖包的 SHA-256 见 `SHA256SUMS`。
+- ONScripter-jh 和 EasyRPG 的库只编过一次（构建目录时间：2026-11-15、2026-11-16），之后没有重编；mkxp-z（RGSSCore）在 2026-11-15 首次编译，2026-12-07 改了字体后重编一次。这是按构建目录和源文件的修改时间推断的，没有从 App 二进制反查。
+
+## 5. 旧版用过的三个 GPL 引擎（3.1.0 起已不包含）
+
+口袋软盘 2.0.0 到 3.0.0 的版本（含 TestFlight 测试版）带有下面三个 GPL 引擎。**3.1.0（build 138，2026-12-10 送审）起换成开发者自己写的引擎，不再包含这三个项目的任何代码。** 已经发出去的旧版本仍按书面要约提供对应源码，保留到至少 **2029 年 12 月**（最后一个含这些引擎的版本停止分发后三年）。
+
+目录：`gpl-engines/<引擎>/`。上游源码原样存放；`pocket-floppy-changes/` 是口袋软盘对该引擎做的改动、加进引擎库里一起编译的文件和编译脚本，按该引擎的许可证（GPL）提供。App 自己的代码（例如 App 里调用引擎的宿主代码）不在这里。
+
+### 5.1 哪个 App 版本用的是哪一份
+
+| App 版本 | ONScripter-jh（NScripter 游戏） | EasyRPG Player（RPG Maker 2000/2003） | mkxp-z（RPG Maker XP/VX/VX Ace） |
+|---|---|---|---|
+| 2.0.0 – 2.0.9（含 2.0.7 build 95、2.0.8 build 111、2.0.9 build 115）以及 3.0.0 在 2026-12-07 之前的构建 | `6b098c77` + `onscripter-pocket.patch` 等 | 0.8.1.1 + `easyrpg-save-path.patch` 等 | `650cb088` + `01` + `02` |
+| 3.0.0（build 130 在售版、2026-12-07 及以后的构建） | 同上 | 同上 | `650cb088` + `01` + `02` + `03`（= `all-changes-as-of-3.0.0.diff`） |
+| 3.1.0（build 138）起 | 不含 | 不含 | 不含 |
+
+### 5.2 ONScripter-jh — `gpl-engines/onscripter-jh/`
+
+| 文件 | 内容 | 许可证 | 来源 / 如何确定 |
+|---|---|---|---|
+| `ONScripter-Jh-6b098c77.zip` | ONScripter-jh 源码，commit `6b098c77962f102cd43b15b50047faf8cce0a163`（2022-07-18，master） | GPL-2.0-or-later | https://github.com/jh10001/ONScripter-jh 的 GitHub 源码存档（zip 注释就是这个 commit）。构建时解开的源码目录和这个 zip 逐个文件比对，完全相同。 |
+| `pocket-floppy-changes/onscripter-pocket.patch` | 对 ONScripter-jh 源码的改动 | 同上 | 用机器把「原始源码目录」和「实际编译的源码目录」重新 diff，结果与这份补丁的内容完全一致。 |
+| `pocket-floppy-changes/pocket_ons.cpp`、`pocket_ons.h`、`pocket_prefix.h`、`pocket_image.c`、`SDL_image.h`、`gles_stub.cpp` | 一起编进引擎静态库 `libpocketons.a` 的附加文件 | 同上 | 2026-11-15 构建时的副本 |
+| `pocket-floppy-changes/build.sh`、`说明.txt` | 编译脚本和说明 | — | 同上。`说明.txt` 提到的 `ons_host.h / .m` 是 App 这边调用引擎的宿主代码，不在引擎库里，所以没有收录。 |
+| `deps/SDL2_ttf-2.24.0.tar.gz`、`deps/SDL2_mixer-2.8.2.tar.gz` | 和引擎一起编进 `libpocketons.a` 的 SDL2_ttf、SDL2_mixer 源码 | zlib | https://github.com/libsdl-org 官方发布包；构建时用的源码目录和这两个包逐个文件比对，没有改动。 |
+
+SDL2 本体（App 里的 `PocketSDL2.framework`，zlib）、FreeType（FTL）、stb / minimp3 / dr_flac（公有领域或 MIT）是宽松许可，没有收录。
+
+### 5.3 EasyRPG Player — `gpl-engines/easyrpg-player/`
+
+| 文件 | 内容 | 许可证 | 来源 / 如何确定 |
+|---|---|---|---|
+| `easyrpg-player-0.8.1.1.tar.xz` | EasyRPG Player 0.8.1.1 官方源码包 | GPL-3.0-or-later | https://easyrpg.org/player/ 的官方发布包。构建时解开的源码目录和这个包比对：只有 `src/platform/libretro/ui.cpp` 一个文件不同，正是下面的补丁。 |
+| `pocket-floppy-changes/easyrpg-save-path.patch` | 对 EasyRPG Player 的改动 | GPL-3.0-or-later | 重新 diff 的结果与补丁内容一致 |
+| `pocket-floppy-changes/liblcf-system-icu.patch` | 对 liblcf 构建文件 `CMakeLists.txt` 的改动 | MIT（liblcf） | 重新 diff 的结果与补丁内容一致 |
+| `pocket-floppy-changes/icu-shim/`、`mpg123_log.c` | 一起编进 `RPG2kCore.framework` 的附加文件（用系统接口代替 ICU 的几个函数；mpg123 日志接口） | 随 EasyRPG 按 GPL-3.0-or-later 提供 | 2026-11-16 构建时实际使用的副本 |
+| `pocket-floppy-changes/build.sh`、`mkfw.sh` | 编译脚本、打包成 framework 的脚本 | — | `mkfw.sh` 里开发机的绝对路径换成了 `$HOME/...`，其余不变 |
+| `deps/liblcf-0.8.1.tar.xz`、`fmt-10.2.1.zip`、`inih-r58.tar.gz`、`pixman-0.42.2.tar.gz`、`libpng-1.6.44.tar.xz` | 静态链接进 `RPG2kCore.framework` 的依赖库源码 | MIT / MIT / BSD-3-Clause / MIT / libpng | 各项目官方发布包（easyrpg.org、github.com/fmtlib/fmt、github.com/benhoyt/inih、cairographics.org、libpng.org）；构建时解开的目录与包比对，除 liblcf 的 `CMakeLists.txt`（上面的补丁）外没有改动。 |
+
+EasyRPG 链接的 mpg123、libogg、libvorbis 和 libretro-common（`7caf0cd9`）用的是 mkxp-z 那边下载的同一份，源码见 `gpl-engines/mkxp-z/subprojects/`。
+
+### 5.4 mkxp-z — `gpl-engines/mkxp-z/`
+
+| 文件 | 内容 | 许可证 | 来源 / 如何确定 |
+|---|---|---|---|
+| `mkxp-z-650cb088.tar.xz` | mkxp-z 源码，commit `650cb0888a07d0b5044e131160ddfa53feaf595b`（2026-06-30，「Merge branch 'misc-fixes' into libretro」） | GPL-2.0-or-later | https://github.com/white-axe/mkxp-z 的 `libretro` 分支（mkxp-z 的 libretro 版本）。用构建时的本地仓库 `git archive` 这个 commit 生成，内容与 GitHub 上该 commit 相同。 |
+| `pocket-floppy-changes/01-pocket-floppy-ios-build-win32api.diff` | 第一批改动（2026-11-14）：iOS 交叉编译设定、Win32API 替代实现、文件系统和编码的小改动 | GPL-2.0-or-later | `git diff 650cb088 a1ad9e73` |
+| `pocket-floppy-changes/02-binding-sandbox-2026-11-15.diff` | 第二批改动（2026-11-15，首次编译 RGSSCore 之前） | 同上 | 本地仓库里未提交的改动，用 `git diff` 生成 |
+| `pocket-floppy-changes/03-font-2026-12-07.diff` | 第三批改动（2026-12-07）：字体按 SFNT 名称查找 | 同上 | 同上 |
+| `pocket-floppy-changes/all-changes-as-of-3.0.0.diff` | 01+02+03 合在一起，即 3.0.0 实际编译的全部改动 | 同上 | `git diff 650cb088`（对工作目录）；与 2026-12-09 公开在 github.com/suns131/pocket-floppy 的 `mkxp-z-pocket.patch` 内容相同 |
+| `pocket-floppy-changes/original/` | 当时另存的两份补丁原件（2026-11-14、2026-12-07） | 同上 | 原样保留，只把第一份补丁信头里的作者邮箱换成 GitHub noreply 地址。以上面重新生成的 diff 为准。 |
+| `subprojects/<名称>-<commit>.tar.xz` | mkxp-z 通过 Meson wrap 下载、编进 `RGSSCore.framework` 的依赖库源码，按构建时的工作目录原样打包（不含 `.git`；和上游 commit 相比，可能多出或改动了 Meson 套用的构建文件，这些覆盖文件的原件在 mkxp-z 源码的 `subprojects/packagefiles/`）。文件名里的 commit 是该依赖 git 仓库当时的 HEAD | 各自的许可证：FluidSynth、mpg123、libsndfile、OpenAL Soft、libiconv 为 LGPL；libidn 为 LGPL/GPL 双许可；uchardet 为 MPL-1.1/GPL-2.0/LGPL-2.1 三选一；FreeType 为 FTL/GPL-2.0 二选一；其余（boost、FLAC、Ogg、Vorbis、Opus、Theora、theoraplay、PhysicsFS、zlib、stb、picosha2、pixman-region、Priority-Deque、libretro-common）为宽松许可 | 每个依赖的上游地址和版本写在 mkxp-z 源码的 `subprojects/*.wrap` 里 |
+| `subprojects/packagecache/` | libiconv 1.18、libidn 1.43、uchardet 0.0.8 的原始上游源码包（Meson 当时下载的原件） | 同上 | wrap 文件里写的 GNU / freedesktop 下载地址 |
+
+编译设定（来自构建日志）：Meson 1.12.1，`meson setup -Dbuildtype=release -Dlibretro=true -Dlibretro_save_states=true -Db_lto=false -Dcjk_fallback_font=true --cross-file=cross-ios-dev.ini`（模拟器用 `cross-ios-sim.ini`；两个 cross 文件在补丁 01 里）。
+
+没有收录的：Khronos 的 OpenGL-Registry（`d38ff693`）、EGL-Registry（`3ae2b7c4`）只提供头文件，Apache-2.0 / MIT，体积大（约 190 MB），按 wrap 文件里的地址和 commit 可以取得；libretro 版 mkxp-z 在编译时下载的 Ruby、libyaml、zlib、picosha2、wabt 都是宽松许可（Ruby 为 BSD-2-Clause / Ruby License），mkxp-z 对 Ruby 的补丁在 mkxp-z 源码的 `libretro/` 目录里。

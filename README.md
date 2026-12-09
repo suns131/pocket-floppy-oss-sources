@@ -2,7 +2,8 @@
 
 本仓库收录 iOS App「口袋软盘」（APKNovel）分发的第三方 copyleft 组件（GPL / LGPL / MPL）的对应源码。
 
-- 这里**只有第三方源码**：全部从各项目的官方或原作者站点下载，原样存放，没有改动。口袋软盘自己的代码一行都不在这里。
+- 这里**只有第三方源码**：全部从各项目的官方或原作者站点取得，原样存放，没有改动。口袋软盘自己的代码不在这里。
+- 唯一的例外：`gpl-engines/*/pocket-floppy-changes/` 是口袋软盘对旧版三个 GPL 引擎（ONScripter-jh、EasyRPG Player、mkxp-z）做的改动、和引擎一起编译的附加文件及编译脚本，按 GPL 一并公开（见下）。
 - 每个包的版本、下载地址、如何确定版本，见 [`VERSIONS.md`](VERSIONS.md)。
 - 每个文件的 SHA-256 见 [`SHA256SUMS`](SHA256SUMS)（在仓库根目录运行 `shasum -a 256 -c SHA256SUMS` 校验）。
 
@@ -22,6 +23,16 @@
 | **`PocketMedia.framework`、`ShioriKrkr.framework`**（静态链接） | `lgpl/ffmpeg-8.0.3/` | 包含该部件的每个版本；目前在分发的是 2.0.9（build 115，App Store 在售）和 3.0.0（build 130，审核中）；更早的版本没有逐一核对 |
 | **`love.wasm`**（LÖVE 11.4 / love.js 11.4.1） | `lgpl/mpg123-1.25.6/` | 包含该部件的每个版本；目前在分发的是 2.0.9（build 115，App Store 在售）和 3.0.0（build 130，审核中）；更早的版本没有逐一核对 |
 
+### 旧版用过的三个 GPL 引擎（3.1.0 起已不包含）
+
+| 引擎 | 用在 | 本仓库目录 | 口袋软盘版本 |
+|---|---|---|---|
+| **ONScripter-jh**（GPL-2.0-or-later），commit `6b098c77`（2022-07-18） | NScripter 游戏（静态链接进主程序） | `gpl-engines/onscripter-jh/` | 2.0.0 – 3.0.0 |
+| **EasyRPG Player 0.8.1.1**（GPL-3.0-or-later） | RPG Maker 2000/2003（`RPG2kCore.framework`） | `gpl-engines/easyrpg-player/` | 2.0.0 – 3.0.0 |
+| **mkxp-z**（GPL-2.0-or-later），white-axe/mkxp-z `libretro` 分支 commit `650cb088` | RPG Maker XP/VX/VX Ace（`RGSSCore.framework`） | `gpl-engines/mkxp-z/` | 2.0.0 – 3.0.0；3.0.0 起多一处字体改动（补丁 `03`） |
+
+**3.1.0（build 138）起**，这三类游戏改由开发者自己写的引擎运行，App 里不再有这三个项目的代码。已经发出去的 2.0.0 – 3.0.0 仍按书面要约提供对应源码，至少保留到 **2029 年 12 月**。每个目录里有：上游源码包（原样）、`pocket-floppy-changes/`（口袋软盘的改动和编译脚本）、`deps/` 或 `subprojects/`（一起静态链接的依赖库源码）。详细的 commit、补丁对应关系和核对方法见 `VERSIONS.md` 第 5 节。
+
 `tar` 和 `font-wqy-zenhei` 在新映像里已经去掉，但已分发的旧版本含有它们，所以这两个包的源码按书面要约继续保留至少三年。
 
 ## 目录结构
@@ -34,6 +45,9 @@ alpine/<origin>-<pkgver>-r<rel>/
     aports/          Alpine aports 仓库在所列 commit 下该包目录的全部文件（APKBUILD、补丁、配置）
     distfiles/       上游源码包（来自 distfiles.alpinelinux.org，已按 APKBUILD 的 sha512sums 逐个校验）
 emulator/seabios-1.16.2/
+gpl-engines/onscripter-jh/      旧版 NScripter 引擎（ONScripter-jh）源码 + 口袋软盘的改动
+gpl-engines/easyrpg-player/     旧版 RPG Maker 2000/2003 引擎（EasyRPG Player）源码 + 改动 + 依赖库
+gpl-engines/mkxp-z/             旧版 RPG Maker XP/VX/VX Ace 引擎（mkxp-z）源码 + 改动 + 依赖库
 lgpl/<name>-<version>/
 release-assets/      超过 GitHub 单文件 100 MB 上限的文件（见下）
 ```
@@ -63,13 +77,14 @@ GitHub 仓库不接受超过 100 MB 的单个文件。`release-assets/` 里的�
 
 ## English
 
-This repository holds the complete corresponding source code for the third-party copyleft (GPL / LGPL / MPL) components distributed in the iOS app 口袋软盘 (Pocket Floppy, APKNovel). It contains third-party source only, downloaded unmodified from each project's official or original-author host; none of the app's own code is included.
+This repository holds the complete corresponding source code for the third-party copyleft (GPL / LGPL / MPL) components distributed in the iOS app 口袋软盘 (Pocket Floppy, APKNovel). It contains third-party source only, obtained unmodified from each project's official or original-author host; none of the app's own code is included. The one exception is `gpl-engines/*/pocket-floppy-changes/`, which holds Pocket Floppy's modifications to the three GPL engines used by older versions, together with the extra files compiled into those engine libraries and the build scripts, published under the engines' GPL licenses.
 
 **Written offer.** For every version of 口袋软盘, the corresponding source code of the GPL / LGPL / MPL components it contains (this repository) is available for at least three years from the last distribution of that version.
 
 - `alpine/` – Alpine Linux 3.21 (i386) source packages in the emulated PC image: upstream distfiles (each verified against the sha512sums in its APKBUILD) plus the aports directory at the listed aports commit. `tar` and `font-wqy-zenhei` are only in the old image (shipped in at least 2.0.9 build 115 and 3.0.0 build 130) and are kept for three years.
 - `emulator/` – SeaBIOS 1.16.2 (provides `seabios.bin` and SeaVGABIOS `vgabios.bin` used by the v86 PC emulator).
 - `lgpl/` – LGPL libraries statically linked into the app: FFmpeg 4.3.1 (with Ren'Py's two patches), FriBidi 1.0.7, pygame_sdl2 and chardet for the Ren'Py 8.5.3 and 7.8.7 runtimes; FFmpeg 8.0.3 for PocketMedia.framework and ShioriKrkr.framework; mpg123 1.25.6 for love.wasm (love.js 11.4.1).
+- `gpl-engines/` – GPL game engines shipped in versions 2.0.0 – 3.0.0 and **no longer included from 3.1.0 (build 138)**, which uses the developer's own engines instead: ONScripter-jh commit `6b098c77` (NScripter games), EasyRPG Player 0.8.1.1 (RPG Maker 2000/2003), and mkxp-z (white-axe/mkxp-z `libretro` branch, commit `650cb088`; RPG Maker XP/VX/VX Ace). Each folder has the unmodified upstream source, `pocket-floppy-changes/` (Pocket Floppy's patches, extra files compiled into the engine library, build scripts) and the source of the statically linked dependencies. Kept until at least December 2029. See section 5 of `VERSIONS.md`.
 - `release-assets/` – files over GitHub's 100 MB limit (`linux-6.12.tar.xz`). They are git-ignored and must be uploaded as GitHub Release assets.
 
 Relinking materials for the statically linked LGPL libraries (the app's object files) are not in this repository; they are available on request.
